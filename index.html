@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2027 Disney Parks Calendar</title>
+  <script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js"></script>
+  <style>
+    :root {
+      --primary-blue: #1b365d;
+      --accent-gold: #d4af37;
+    }
+
+    body {
+      margin: 0;
+      padding: 36px 20px;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+      background-color: #0b132b;
+      overflow-x: hidden;
+    }
+
+    #backdrop-layer {
+      position: fixed;
+      inset: 0;
+      z-index: -2;
+      background-size: cover;
+      background-position: center;
+      transition: background-image 0.8s ease-in-out;
+      animation: slowZoom 28s ease-in-out infinite alternate;
+    }
+
+    #backdrop-dimmer {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      background: rgba(11, 19, 43, 0.25);
+      pointer-events: none;
+    }
+
+    #particle-canvas {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+    }
+
+    @keyframes slowZoom {
+      0%   { transform: scale(1); }
+      100% { transform: scale(1.06); }
+    }
+
+    #calendar-container {
+      max-width: 1050px;
+      margin: 0 auto;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      padding: 26px;
+      border-radius: 18px;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.35);
+    }
+
+    #mobile-banner {
+      display: none;
+      height: 175px;
+      background-size: cover;
+      background-position: center;
+      align-items: flex-end;
+      justify-content: space-between;
+      padding: 18px;
+      color: white;
+      text-shadow: 0 2px 8px rgba(0,0,0,0.85);
+    }
+
+    .fc-toolbar-title { color: var(--primary-blue); font-weight: 700; }
+    .fc-button-primary {
+      background-color: var(--primary-blue) !important;
+      border-color: var(--primary-blue) !important;
+    }
+    .fc-daygrid-day:hover { background-color: rgba(27, 54, 93, 0.05); cursor: pointer; }
+    .fc-event { border-radius: 6px; padding: 2px 6px; cursor: pointer; }
+
+    /* Modal for Writing/Adding Events */
+    #event-modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.55);
+      z-index: 999;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-card {
+      background: white;
+      padding: 24px;
+      border-radius: 16px;
+      width: 100%;
+      max-width: 400px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.3);
+    }
+    .modal-card h3 { margin-top: 0; color: var(--primary-blue); }
+    .modal-card input, .modal-card select {
+      width: 100%;
+      padding: 10px;
+      margin: 8px 0 16px;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      box-sizing: border-box;
+      font-size: 1rem;
+    }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
+    .btn {
+      padding: 10px 18px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .btn-save { background: var(--primary-blue); color: white; }
+    .btn-cancel { background: #e2e8f0; color: #333; }
+
+    @media (max-width: 768px) {
+      body { padding: 0; background: #ffffff; }
+      #backdrop-layer, #backdrop-dimmer, #particle-canvas { display: none; }
+      #mobile-banner { display: flex; }
+      #calendar-container {
+        border-radius: 0;
+        padding: 14px;
+        box-shadow: none;
+      }
+      .fc-toolbar { flex-direction: column; gap: 10px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      #backdrop-layer { animation: none; }
+      #particle-canvas { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="backdrop-layer"></div>
+  <div id="backdrop-dimmer"></div>
+  <canvas id="particle-canvas"></canvas>
+
+  <div id="mobile-banner">
+    <div>
+      <div style="font-size: 0.85rem; opacity: 0.95;" id="mobile-theme-label">2027 Disney Parks</div>
+      <h2 style="margin:0; font-size: 1.35rem;">Magical Calendar</h2>
+    </div>
+    <button class="btn btn-save" onclick="openModal('2027-01-01')">+ Add</button>
+  </div>
+
+  <div id="calendar-container">
+    <div id="calendar"></div>
+  </div>
+
+  <!-- Write / Add Event Modal -->
+  <div id="event-modal">
+    <div class="modal-card">
+      <h3>Add Event to 2027 Calendar</h3>
+      <label>Date</label>
+      <input type="date" id="ev-date" />
+      <label>Event Title / Note</label>
+      <input type="text" id="ev-title" placeholder="e.g., Magic Kingdom Park Day" />
+      <label>Category Color</label>
+      <select id="ev-category">
+        <option value="Park">Park Day (Royal Blue)</option>
+        <option value="Dining">Dining / ADR (Gold)</option>
+        <option value="Travel">Flight / Resort (Purple)</option>
+        <option value="Personal">Note / Reminder (Teal)</option>
+      </select>
+      <div class="modal-actions">
+        <button class="btn btn-cancel" onclick="closeModal()">Cancel</button>
+        <button class="btn btn-save" onclick="saveEvent()">Save to Calendar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ================= CONFIGURATION =================
+    const CONFIG = {
+      clientId: "f7f09121-9c5a-4227-9912-9706fd011d58",
+      tenantId: "351d4baa-8833-4204-99c7-a5d85a3d464a",
+      calendarOwnerEmail: "jmautino@crossedopulence.com",
+      calendarName: "Disney 2027"
+    };
+    // =================================================
+
+    const monthlyThemes = {
+      0:  { bg: "url('/images/01.jpg')", effect: "snow",     label: "January • Winter Castle" },
+      1:  { bg: "url('/images/02.jpg')", effect: "pixie",    label: "February • Royal Courtyard" },
+      2:  { bg: "url('/images/03.jpg')", effect: "petals",   label: "March • Flower & Garden" },
+      3:  { bg: "url('/images/04.jpg')", effect: "petals",   label: "April • Spring Blossoms" },
+      4:  { bg: "url('/images/05.jpg')", effect: "pixie",    label: "May • Galaxy's Edge" },
+      5:  { bg: "url('/images/06.jpg')", effect: "sparkles", label: "June • Summer Fireworks" },
+      6:  { bg: "url('/images/07.jpg')", effect: "sparkles", label: "July • Main Street U.S.A." },
+      7:  { bg: "url('/images/08.jpg')", effect: "pixie",    label: "August • Tropical Lagoon" },
+      8:  { bg: "url('/images/09.jpg')", effect: "leaves",   label: "September • Autumn Harvest" },
+      9:  { bg: "url('/images/10.jpg')", effect: "leaves",   label: "October • Spooky Castle" },
+      10: { bg: "url('/images/11.jpg')", effect: "lanterns", label: "November • Lantern Festival" },
+      11: { bg: "url('/images/12.jpg')", effect: "snow",     label: "December • Holiday Lights" }
+    };
+
+    const categoryColors = {
+      Park: '#1b365d',
+      Dining: '#c59b27',
+      Travel: '#6b46c1',
+      Personal: '#2c7a7b'
+    };
+
+    // Subtle Particle Engine
+    const canvas = document.getElementById('particle-canvas');
+    const ctx = canvas.getContext('2d');
+    let particles = [], currentEffect = 'snow';
+
+    function resizeCanvas() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    function initParticles(effect) {
+      currentEffect = effect;
+      particles = Array.from({ length: 18 }, () => ({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        r: Math.random() * 2.5 + 1.2,
+        speedY: effect === 'lanterns' ? -(Math.random() * 0.5 + 0.2) : (Math.random() * 0.7 + 0.3),
+        speedX: (Math.random() - 0.5) * 0.4,
+        alpha: Math.random() * 0.5 + 0.25,
+        pulse: Math.random() * Math.PI * 2
+      }));
+    }
+
+    function animateParticles() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const colors = {
+        snow: '255,255,255',
+        petals: '255,183,197',
+        leaves: '235,130,50',
+        lanterns: '255,195,75',
+        pixie: '255,230,120',
+        sparkles: '255,240,150'
+      };
+      const rgb = colors[currentEffect] || colors.pixie;
+      particles.forEach(p => {
+        p.x += p.speedX; p.y += p.speedY; p.pulse += 0.03;
+        if (p.y > canvas.height) p.y = -10;
+        if (p.y < -10) p.y = canvas.height + 10;
+        if (p.x > canvas.width) p.x = 0;
+        if (p.x < 0) p.x = canvas.width;
+        ctx.beginPath();
+        ctx.fillStyle = `rgba(${rgb}, ${p.alpha * (0.7 + 0.3 * Math.sin(p.pulse))})`;
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      requestAnimationFrame(animateParticles);
+    }
+
+    // Microsoft Graph Auth & Shared Calendar Lookup
+    const msalInstance = new msal.PublicClientApplication({
+      auth: {
+        clientId: CONFIG.clientId,
+        authority: `https://login.microsoftonline.com/${CONFIG.tenantId}`,
+        redirectUri: window.location.origin
+      }
+    });
+
+    let sharedCalendarId = null;
+
+    async function getGraphToken() {
+      await msalInstance.initialize();
+      const scopes = ["Calendars.ReadWrite", "Calendars.ReadWrite.Shared"];
+      let accounts = msalInstance.getAllAccounts();
+      if (accounts.length === 0) {
+        const loginResp = await msalInstance.loginPopup({ scopes });
+        accounts = [loginResp.account];
+      }
+      try {
+        const tokenResp = await msalInstance.acquireTokenSilent({ scopes, account: accounts[0] });
+        return tokenResp.accessToken;
+      } catch {
+        const tokenResp = await msalInstance.acquireTokenPopup({ scopes });
+        return tokenResp.accessToken;
+      }
+    }
+
+    async function resolveSharedCalendarId(token) {
+      if (sharedCalendarId) return sharedCalendarId;
+      const res = await fetch(`https://graph.microsoft.com/v1.0/users/${CONFIG.calendarOwnerEmail}/calendars`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json();
+      const match = (data.value || []).find(c => c.name === CONFIG.calendarName);
+      sharedCalendarId = match ? match.id : 'primary';
+      return sharedCalendarId;
+    }
+
+    let calendar;
+
+    function openModal(dateStr) {
+      document.getElementById('ev-date').value = dateStr;
+      document.getElementById('ev-title').value = '';
+      document.getElementById('event-modal').style.display = 'flex';
+    }
+
+    function closeModal() {
+      document.getElementById('event-modal').style.display = 'none';
+    }
+
+    async function saveEvent() {
+      const dateVal = document.getElementById('ev-date').value;
+      const titleVal = document.getElementById('ev-title').value.trim();
+      const catVal = document.getElementById('ev-category').value;
+      if (!dateVal || !titleVal) return;
+
+      const token = await getGraphToken();
+      const calId = await resolveSharedCalendarId(token);
+      const nextDay = new Date(dateVal + 'T00:00:00');
+      nextDay.setDate(nextDay.getDate() + 1);
+      const nextDayStr = nextDay.toISOString().split('T')[0];
+
+      await fetch(`https://graph.microsoft.com/v1.0/users/${CONFIG.calendarOwnerEmail}/calendars/${calId}/events`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          subject: titleVal,
+          isAllDay: true,
+          categories: [catVal],
+          start: { dateTime: `${dateVal}T00:00:00`, timeZone: 'UTC' },
+          end: { dateTime: `${nextDayStr}T00:00:00`, timeZone: 'UTC' }
+        })
+      });
+
+      closeModal();
+      calendar.refetchEvents();
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+      initParticles('snow');
+      animateParticles();
+
+      calendar = new FullCalendar.Calendar(document.getElementById('calendar'), {
+        initialDate: '2027-01-01',
+        initialView: 'dayGridMonth',
+        selectable: true,
+        headerToolbar: {
+          left: 'prev,next today',
+          center: 'title',
+          right: 'dayGridMonth,listMonth'
+        },
+        dateClick: function(info) {
+          openModal(info.dateStr);
+        },
+        eventClick: async function(info) {
+          if (confirm(`Delete "${info.event.title}"?`)) {
+            const token = await getGraphToken();
+            const calId = await resolveSharedCalendarId(token);
+            await fetch(`https://graph.microsoft.com/v1.0/users/${CONFIG.calendarOwnerEmail}/calendars/${calId}/events/${info.event.id}`, {
+              method: 'DELETE',
+              headers: { Authorization: `Bearer ${token}` }
+            });
+            calendar.refetchEvents();
+          }
+        },
+        datesSet: function(info) {
+          const midDate = new Date((info.start.getTime() + info.end.getTime()) / 2);
+          const theme = monthlyThemes[midDate.getMonth()];
+          document.getElementById('backdrop-layer').style.backgroundImage = theme.bg;
+          document.getElementById('mobile-banner').style.backgroundImage = theme.bg;
+          document.getElementById('mobile-theme-label').textContent = theme.label;
+          if (currentEffect !== theme.effect) initParticles(theme.effect);
+        },
+        events: async function(info, successCallback, failureCallback) {
+          try {
+            const token = await getGraphToken();
+            const calId = await resolveSharedCalendarId(token);
+            const url = `https://graph.microsoft.com/v1.0/users/${CONFIG.calendarOwnerEmail}/calendars/${calId}/calendarView?startDateTime=${info.startStr}&endDateTime=${info.endStr}&$select=id,subject,start,end,categories,isAllDay`;
+            const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+            const data = await res.json();
+            const events = (data.value || []).map(ev => {
+              const cat = (ev.categories && ev.categories[0]) || 'Park';
+              return {
+                id: ev.id,
+                title: ev.subject,
+                start: ev.start.dateTime,
+                end: ev.end.dateTime,
+                allDay: ev.isAllDay,
+                color: categoryColors[cat] || categoryColors.Park
+              };
+            });
+            successCallback(events);
+          } catch (err) {
+            console.error(err);
+            failureCallback(err);
+          }
+        }
+      });
+      calendar.render();
+    });
+  </script>
+</body>
+</html>
